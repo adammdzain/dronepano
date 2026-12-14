@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DronePano</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%234fa3ff' stroke-width='3'/%3E%3Cellipse cx='16' cy='16' rx='13' ry='5' fill='none' stroke='%234fa3ff' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.5"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    <span>DronePano</span><small id="version"></small>
+  </div>
+  <div class="sys" id="sysinfo"></div>
+</header>
+
+<main class="layout">
+  <!-- ============ left column: source + output ============ -->
+  <aside class="side">
+    <section class="card" id="source-card">
+      <h2><span class="step">1</span>Source folder</h2>
+      <div class="pathbar">
+        <button class="icon-btn" id="btn-up" title="Up one folder" aria-label="Up one folder">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 5l-7 7h4v7h6v-7h4z" fill="currentColor"/></svg>
+        </button>
+        <input id="path-input" spellcheck="false" aria-label="Folder path">
+        <select id="roots" aria-label="Locations"></select>
+      </div>
+      <div class="folder-list" id="folder-list" role="listbox" aria-label="Folders"></div>
+      <div class="folder-actions" id="folder-actions"></div>
+    </section>
+
+    <section class="card" id="output-card">
+      <h2><span class="step">2</span>Output</h2>
+      <div class="form">
+        <label>Size
+          <select id="opt-size"></select>
+        </label>
+        <div class="mem-note" id="mem-note"></div>
+        <label class="hidden" id="custom-width-row">Width (px)
+          <input type="number" id="opt-width" min="2048" max="32768" step="256" value="8192">
+        </label>
+
+        <div class="row2">
+          <label>Format
+            <select id="opt-fmt"><option value="tiff">TIFF</option><option value="jpeg">JPEG</option></select>
+          </label>
+          <label>Colour depth
+            <div class="seg" id="opt-depth">
+              <button type="button" data-v="8">8 bit</button><button type="button" data-v="16">16 bit</button>
+            </div>
+          </label>
+        </div>
+
+        <label>Projection
+          <select disabled><option>Spherical (equirectangular) · 2:1</option></select>
+        </label>
+        <label>Missing sky
+          <select id="opt-sky">
+            <option value="black">Fill with black</option>
+            <option value="blend">Match edge colours (smooth)</option>
+            <option value="solid">Single edge colour</option>
+          </select>
+        </label>
+        <label>Centre of image
+          <select id="opt-heading">
+            <option value="0">North</option><option value="90">East</option>
+            <option value="180">South</option><option value="270">West</option>
+          </select>
+        </label>
+
+        <details class="advanced">
+          <summary>Advanced</summary>
+          <label>Interpolation
+            <select id="opt-interp">
+              <option value="bicubic">Bicubic (normal)</option>
+              <option value="lanczos">Lanczos (sharper, slower)</option>
+              <option value="bilinear">Bilinear (fast)</option>
+            </select>
+          </label>
+          <label>Blending
+            <select id="opt-levels">
+              <option value="7">Multiband (standard)</option>
+              <option value="8">Multiband (smoother transitions)</option>
+              <option value="6">Multiband (tighter seams)</option>
+            </select>
+          </label>
+          <label>Exposure matching
+            <select id="opt-exposure">
+              <option value="auto">Automatic (camera data + changing light)</option>
+              <option value="exif">Camera data only</option>
+              <option value="overlap">From overlaps (per frame)</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <label>Highlights
+            <select id="opt-highlights">
+              <option value="auto">Automatic</option>
+              <option value="compress">Smooth roll-off</option>
+              <option value="clip">Clip (strictly neutral)</option>
+            </select>
+          </label>
+          <label>Brightness <output id="ev-out">0.0 EV</output>
+            <input type="range" id="opt-ev" min="-2" max="2" step="0.1" value="0">
+          </label>
+        </details>
+
+        <label>Save as
+          <input id="out-path" spellcheck="false">
+        </label>
+        <div class="note warn hidden" id="out-warn"></div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="btn-stitch" disabled>Stitch panorama</button>
+      </div>
+      <p class="hint" id="stitch-hint">Choose a folder with DNG files first.</p>
+    </section>
+  </aside>
+
+  <!-- ============ right column: selection + jobs ============ -->
+  <section class="content">
+    <section class="card" id="selection-card">
+      <div class="empty" id="selection-empty">
+        <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><circle cx="32" cy="32" r="24" fill="none" stroke="currentColor" stroke-width="2"/><ellipse cx="32" cy="32" rx="24" ry="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 8v48" stroke="currentColor" stroke-width="2"/></svg>
+        <p>Open the folder that holds one panorama's DNG files<br><span class="muted">e.g. DCIM/PANORAMA/100_0798 on the drone's SD card</span></p>
+      </div>
+      <div class="hidden" id="selection">
+        <div class="sel-head">
+          <div>
+            <h2 id="sel-name"></h2>
+            <div class="chips" id="sel-chips"></div>
+          </div>
+        </div>
+        <div id="sel-warnings"></div>
+        <div class="shotmap" id="shotmap" aria-label="Frames by gimbal direction"></div>
+        <div class="shotmap-axis"><span>−180°</span><span>yaw</span><span>+180°</span></div>
+      </div>
+    </section>
+
+    <section class="card" id="jobs-card">
+      <h2><span class="step">3</span>Jobs</h2>
+      <div id="jobs"><p class="muted" id="jobs-empty">No jobs yet.</p></div>
+    </section>
+  </section>
+</main>
+
+<div class="viewer-modal hidden" id="viewer-modal" role="dialog" aria-modal="true" aria-label="360 preview">
+  <div class="viewer-bar">
+    <span id="viewer-title"></span>
+    <div class="seg" id="viewer-mode"><button type="button" data-v="360" class="on">360°</button><button type="button" data-v="flat">Flat</button></div>
+    <button class="icon-btn" id="viewer-close" aria-label="Close">✕</button>
+  </div>
+  <div class="viewer-stage">
+    <canvas id="viewer-canvas"></canvas>
+    <div class="flat-wrap hidden" id="flat-wrap"><img id="flat-img" alt="Flat panorama preview"></div>
+    <div class="viewer-help" id="viewer-help">Drag to look around · scroll to zoom · double-click to reset</div>
+  </div>
+</div>
+
+<script src="/static/viewer.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
