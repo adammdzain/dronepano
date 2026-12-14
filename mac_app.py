@@ -85,6 +85,28 @@ def selftest() -> int:
         write_jpeg(p, np.zeros((8, 16, 3), np.uint8))
         return f"{os.path.getsize(p)} bytes"
 
+    def t_dng():
+        # LibRaw must read back our linear DNG: same colours after undoing the headroom, panorama not taken as a frame
+        from dronepano.export import dng_headroom_stops, linear_encode_u16, write_dng
+        from dronepano.pipeline import list_dngs
+        import rawpy
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "100_0001_360_16bit.dng")
+        lin = np.zeros((64, 128, 3), np.float32)
+        lin[:32] = (0.6, 0.1, 0.05)
+        lin[32:] = (2.5, 2.5, 2.5)  # highlight above white
+        stops = dng_headroom_stops(lin)
+        assert stops == 2, stops
+        write_dng(p, linear_encode_u16(lin, 0.0, stops, np.empty(lin.shape, np.uint16)), stops)
+        with rawpy.imread(p) as r:
+            got = r.postprocess(output_color=rawpy.ColorSpace.sRGB, gamma=(1, 1), no_auto_bright=True,
+                                use_camera_wb=True, output_bps=16, user_flip=0) / 65535 * 2 ** stops
+        assert np.allclose(got[16, 64], (0.6, 0.1, 0.05), atol=0.01), got[16, 64]
+        assert np.allclose(got[48, 64], 2.5, atol=0.03), got[48, 64]
+        assert b"GPano:ProjectionType" in open(p, "rb").read(), "no 360 tag"
+        assert list_dngs(d) == [], "export listed as a source frame"
+        return f"linear DNG round trip, {stops} stops headroom"
+
     def t_scipy():
         from scipy.optimize import least_squares
         r = least_squares(lambda x: x - 3.0, [0.0])
@@ -101,7 +123,7 @@ def selftest() -> int:
         assert not missing, f"missing {missing} in {WEB_DIR}"
         return WEB_DIR
 
-    for name, fn in [("imports", t_imports), ("opencv SIFT", t_sift), ("TIFF export", t_tiff),
+    for name, fn in [("imports", t_imports), ("opencv SIFT", t_sift), ("TIFF export", t_tiff), ("DNG export", t_dng),
                      ("JPEG export", t_jpeg), ("scipy", t_scipy), ("process pool", t_pool), ("web UI files", t_web)]:
         check(name, fn)
     print("SELFTEST PASSED" if ok else "SELFTEST FAILED", flush=True)

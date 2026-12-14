@@ -61,7 +61,7 @@ def options_from_dict(d: dict) -> Options:
     opt = Options(**kw)
     if opt.interpolation not in ("bicubic", "bilinear", "lanczos"):
         opt.interpolation = "bicubic"
-    if opt.fmt not in ("tiff", "jpeg"):
+    if opt.fmt not in ("tiff", "jpeg", "dng"):
         opt.fmt = "tiff"
     if opt.bit_depth not in (8, 16):
         opt.bit_depth = 16
@@ -396,9 +396,9 @@ def create_app(port: int) -> Flask:
         opt = options_from_dict(d.get("options", {}))
         out = d.get("out_path") or default_output_path(folder, opt)
         out = os.path.abspath(os.path.expanduser(out))
-        ext = ".jpg" if opt.fmt == "jpeg" else ".tif"
-        if not out.lower().endswith((ext, ".jpeg" if ext == ".jpg" else ".tiff")):
-            out = os.path.splitext(out)[0] + ext
+        exts = {"jpeg": (".jpg", ".jpeg"), "dng": (".dng",)}.get(opt.fmt, (".tif", ".tiff"))
+        if not out.lower().endswith(exts):
+            out = os.path.splitext(out)[0] + exts[0]
         od = os.path.dirname(out)
         if not os.path.isdir(od) or not os.access(od, os.W_OK):
             return jsonify(error=f"Cannot write to {od}"), 400

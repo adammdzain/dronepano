@@ -7,10 +7,12 @@ from dronepano.pipeline import Options, Pipeline
 
 
 def main():
-    ap = argparse.ArgumentParser(description="DJI drone 360° DNG -> 16-bit equirectangular TIFF")
+    ap = argparse.ArgumentParser(description="DJI drone 360° DNG -> equirectangular TIFF / JPEG / DNG")
     ap.add_argument("folder")
     ap.add_argument("-o", "--output")
     ap.add_argument("--width", type=int, help="output width in px (height = width/2)")
+    ap.add_argument("--format", choices=["tiff", "jpeg", "dng"], default="tiff",
+                    help="dng = linear 16-bit DNG for Lightroom / Camera Raw (highlights above white kept)")
     ap.add_argument("--ev", type=float, default=0.0, help="global exposure adjustment in stops")
     ap.add_argument("--levels", type=int, default=7)
     ap.add_argument("--exposure", choices=["auto", "exif", "overlap", "none"], default="auto",
@@ -32,7 +34,7 @@ def main():
             last[stage] = pct
             print(f"  [{stage}] {frac * 100:.0f}%", flush=True)
 
-    p = Pipeline(a.folder, a.output, Options(width=a.width, ev=a.ev, levels=a.levels, exposure=a.exposure, highlights=a.highlights,
+    p = Pipeline(a.folder, a.output, Options(fmt=a.format, width=a.width, ev=a.ev, levels=a.levels, exposure=a.exposure, highlights=a.highlights,
                                                    refine_vignetting=not a.no_vignette_refine,
                                                    missing_sky=a.missing_sky), progress=progress)
     rep = p.run()

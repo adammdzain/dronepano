@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import pickle
+import re
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -17,7 +18,8 @@ from .align import align, detect_features
 from .camera import Lens, rotation_to_ypr
 from . import sysinfo
 from .develop import cache_key, develop_cached, developed_path, load_clip, load_developed
-from .export import srgb_encode_u16, u16_to_u8, write_jpeg, write_tiff
+from .export import (dng_headroom_stops, linear_encode_u16, srgb_encode_u16, u16_to_u8, write_dng, write_jpeg,
+                     write_tiff)
 from .meta import read_frame_meta
 from .skyfill import fill_missing
 from .render import (Projector, PyramidAccumulator, exif_gains, exposure_quality, fit_light_drift,
@@ -38,7 +40,7 @@ class Options:
     preview_width: int = 4096
     interpolation: str = "bicubic"  # bicubic | bilinear | lanczos
     bit_depth: int = 16             # 16 | 8
-    fmt: str = "tiff"               # tiff | jpeg (jpeg is always 8-bit)
+    fmt: str = "tiff"               # tiff | jpeg (always 8-bit) | dng (linear, always 16-bit)
     heading: float = 0.0            # compass direction at the image centre (0 = north, 180 = south)
     missing_sky: str = "black"      # black | blend (match edge colours, smooth) | solid (single edge colour)
 
@@ -56,11 +58,16 @@ def default_cache_dir():
     return os.path.join(sysinfo.app_data_dir(), "cache")
 
 
+OUR_DNG = re.compile(r"_360(_\d+px)?_16bit\.dng$", re.IGNORECASE)
+
+
 def list_dngs(folder: str) -> list[str]:
     """DNG files in a folder (case-insensitive extension, no duplicates on any OS)."""
     try:
         names = [e.name for e in os.scandir(folder) if e.is_file() and e.name.lower().endswith(".dng")
-                 and not e.name.startswith("._")]  # skip macOS AppleDouble files on exFAT cards
+                 and not e.name.startswith("._")  # skip macOS AppleDouble files on exFAT cards
+                 and not OUR_DNG.search(e.name)]  # our own panorama DNG export saved next to the frames
+    # shortcut: matched by default file name only; a renamed export in the frames folder would still be listed
     except OSError:
         return []
     return [os.path.join(folder, n) for n in sorted(names, key=str.lower)]
@@ -71,6 +78,8 @@ def default_output_path(folder: str, opt: "Options") -> str:
     size = f"_{opt.width}px" if opt.width else ""  # full resolution has no size tag
     if opt.fmt == "jpeg":
         return os.path.join(folder, f"{base}_360{size}.jpg")
+    if opt.fmt == "dng":
+        return os.path.join(folder, f"{base}_360{size}_16bit.dng")
     return os.path.join(folder, f"{base}_360{size}_{opt.bit_depth}bit.tif")
 
 
@@ -115,6 +124,8 @@ class Pipeline:
         self.opt = options or Options()
         if self.opt.fmt == "jpeg":
             self.opt.bit_depth = 8
+        elif self.opt.fmt == "dng":
+            self.opt.bit_depth = 16
         self.cache = cache_dir or default_cache_dir()
         self.out_path = out_path or default_output_path(folder, self.opt)
         self.log = log
@@ -406,11 +417,19 @@ class Pipeline:
         t = time.time()
         out = np.empty((H, W, 3), np.uint16)
         compress = opt.highlights == "compress" or (opt.highlights == "auto" and self.exposure_varied)
-        self.log(f"highlights: {'smooth roll-off' if compress else 'clip'}; clip-filled {n_filled} px")
+        dng = opt.fmt == "dng"
+        if dng:  # linear data, EV baked in, no roll-off or clipping (within the headroom)
+            stops = dng_headroom_stops(res[::4, M:M + W:4] * 2.0 ** opt.ev)
+            self.log(f"DNG: linear, {stops} stop(s) of highlight headroom above white; clip-filled {n_filled} px")
+        else:
+            self.log(f"highlights: {'smooth roll-off' if compress else 'clip'}; clip-filled {n_filled} px")
         for ya in range(0, H, 512):
             yb = min(H, ya + 512)
             strip = res[ya:yb, M:M + W]
-            srgb_encode_u16(strip, opt.ev, out=out[ya:yb], rolloff=compress)
+            if dng:
+                linear_encode_u16(strip, opt.ev, stops, out=out[ya:yb])
+            else:
+                srgb_encode_u16(strip, opt.ev, out=out[ya:yb], rolloff=compress)
             out[ya:yb][~covered[ya:yb]] = 0
             self.progress("encode", 0.3 * yb / H)
         del res
@@ -419,7 +438,10 @@ class Pipeline:
             what = "matching edge colours" if opt.missing_sky == "blend" else "a single edge colour"
             self.log(f"missing sky: {pct:.2f}% of the image filled with {what}")
         pw = min(self.opt.preview_width, W)
-        prev8 = u16_to_u8(cv2.resize(out, (pw, pw // 2), interpolation=cv2.INTER_AREA))
+        prev = cv2.resize(out, (pw, pw // 2), interpolation=cv2.INTER_AREA)
+        if dng:  # preview gets the TIFF look
+            prev = srgb_encode_u16(prev.astype(np.float32) * (2.0 ** stops / 65535), 0.0, rolloff=compress)
+        prev8 = u16_to_u8(prev)
         if opt.bit_depth == 8 or opt.fmt == "jpeg":
             out = u16_to_u8(out)
         self.progress("encode", 0.35)
@@ -427,6 +449,8 @@ class Pipeline:
         tmp = self.out_path + ".part"
         if opt.fmt == "jpeg":
             write_jpeg(tmp, out, heading=opt.heading)
+        elif dng:
+            write_dng(tmp, out, stops, heading=opt.heading)
         else:
             write_tiff(tmp, out, heading=opt.heading)
         os.replace(tmp, self.out_path)

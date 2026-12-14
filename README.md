@@ -1,7 +1,7 @@
 # DronePano
 
 Turns a DJI drone sphere panorama (e.g. the 35 DNG files a Mini 3 Pro saves in
-`DCIM/PANORAMA/100_xxxx`) into a single **2:1 equirectangular panorama** — 16-bit TIFF by default —
+`DCIM/PANORAMA/100_xxxx`) into a single **2:1 equirectangular panorama** — 16-bit TIFF by default, or JPEG, or a linear DNG for Lightroom —
 through a web app that runs on your own computer. Works on **macOS** and **Windows**, offline.
 
 ---
@@ -66,7 +66,7 @@ Intel Mac. Copied to another Mac, the unsigned app must be opened once with righ
    exposure was locked or varied. Warnings appear if something is off (missing frames, brackets…).
    A folder containing several panorama folders (like `DCIM/PANORAMA`) offers
    **Stitch all N panoramas here**.
-2. **Output** — size, format (TIFF / JPEG), 8 or 16 bit, which compass direction sits in the
+2. **Output** — size, format (TIFF / JPEG / DNG), 8 or 16 bit, which compass direction sits in the
    middle of the image, and where to save. The size list shows the memory each size needs and warns
    if your computer is short on RAM. *Advanced* has interpolation, blending, exposure and highlight
    options; the defaults are the recommended neutral settings.
@@ -75,7 +75,16 @@ Intel Mac. Copied to another Mac, the unsigned app must be opened once with righ
    around, and **Show in Finder / Explorer** for the file.
 
 Output defaults: saved next to the DNGs as `100_xxxx_360_16bit.tif` (full resolution) or
-`100_xxxx_360_8192px_16bit.tif` etc. for smaller sizes, plus `_preview.jpg` and `_report.json`.
+`100_xxxx_360_8192px_16bit.tif` etc. for smaller sizes (`.jpg` / `_16bit.dng` for the other formats), plus
+`_preview.jpg` and `_report.json`.
+
+**DNG** is a *Linear DNG* for editing in Lightroom / Camera Raw: the stitched linear data with your EV setting
+applied, but no highlight roll-off and no clipping, so exposure, highlight recovery and white balance stay
+editable. It is 16-bit and uncompressed (≈ 0.95 GB at full size). Highlights above white are kept by storing white
+up to 4 stops below the top of the range (chosen per panorama) and setting the DNG's *BaselineExposure* to match, so it
+opens at the TIFF's brightness — with Lightroom's default look, which is a bit punchier than the TIFF. The app
+ignores its own `_360…_16bit.dng` files when it lists a folder's drone frames. (A floating-point DNG would be
+the textbook choice, but macOS — Preview, 360 Viewer — shows those as black.)
 The area above the highest frames that the drone never photographs is filled with black; the image is
 always exactly 2:1 and tagged as a 360° photo (GPano metadata).
 
@@ -120,13 +129,15 @@ trimmed automatically to 10 GB, and can be cleared from the top bar.
    hue-preserving highlight roll-off is applied automatically.
 6. **Render**: centre-weighted seams, bicubic remap onto the sphere, 7-level multiband blending on a
    horizontally padded canvas (seamless 360° wrap).
-7. **Export**: TIFF (LZW + predictor, sRGB ICC, GPano XMP) or JPEG (GPano XMP).
+7. **Export**: TIFF (LZW + predictor, sRGB ICC, GPano XMP), JPEG (GPano XMP) or Linear DNG (LinearRaw,
+   linear sRGB with an sRGB→XYZ ColorMatrix, D65, BaselineExposure = headroom, GPano XMP).
 
 ## Command line (optional)
 
 ```
 python stitch.py "/path/to/100_0798"                     # full-resolution 16-bit TIFF
 python stitch.py <folder> --width 8192 -o small.tif
+python stitch.py <folder> --format dng                  # linear DNG for Lightroom
 python compare.py ours.tif reference.tif --outdir cmp    # compare with another stitcher's output
 ```
 

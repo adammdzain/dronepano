@@ -75,8 +75,9 @@
     const gb = estGB(w), ram = state.sys.ram_gb;
     const n = $("#mem-note");
     const mp = (w * w / 2 / 1e6).toFixed(0);
-    const bytes = w * w / 2 * 3 * (getDepth() === 16 && $("#opt-fmt").value === "tiff" ? 2 : 1);
-    n.textContent = `${mp} MP · about ${fmtBytes(bytes * 0.85)} file · needs ≈ ${gb.toFixed(1)} GB RAM`;
+    const fmt = $("#opt-fmt").value;
+    const bytes = w * w / 2 * 3 * (getDepth() === 16 && fmt !== "jpeg" ? 2 : 1);
+    n.textContent = `${mp} MP · about ${fmtBytes(bytes * (fmt === "dng" ? 1 : 0.85))} file · needs ≈ ${gb.toFixed(1)} GB RAM`;
     n.className = "mem-note " + (gb < ram * 0.65 ? "ok" : gb < ram * 0.9 ? "warn" : "bad");
     if (gb >= ram * 0.9) n.textContent += ` — more than this computer has comfortably (${ram} GB); it will be very slow or fail`;
     else if (gb >= ram * 0.65) n.textContent += " — close other apps while rendering";
@@ -84,10 +85,11 @@
   function getDepth() { const b = $("#opt-depth .on"); return b ? parseInt(b.dataset.v) : 16; }
   function setDepth(v) { for (const b of $("#opt-depth").children) b.classList.toggle("on", parseInt(b.dataset.v) === v); }
   function syncFmt() {
-    const jpeg = $("#opt-fmt").value === "jpeg";
-    const b16 = $("#opt-depth [data-v='16']");
-    b16.disabled = jpeg;
-    if (jpeg) setDepth(8);
+    const fmt = $("#opt-fmt").value;
+    $("#opt-depth [data-v='16']").disabled = fmt === "jpeg";
+    $("#opt-depth [data-v='8']").disabled = fmt === "dng";
+    if (fmt === "jpeg") setDepth(8);
+    if (fmt === "dng") setDepth(16);
   }
   function applyOptions(o) {
     if (o.width && !SIZES.includes(o.width)) { $("#opt-size").value = "custom"; $("#opt-width").value = o.width; }
@@ -290,7 +292,7 @@
       el("div", { class: "job-head" },
         el("div", { style: "min-width:0" },
           el("div", { class: "job-title" }, j.name),
-          el("div", { class: "job-sub", title: j.out_path }, `${sizeTxt} · ${o.fmt === "jpeg" ? "JPEG" : o.bit_depth + "-bit TIFF"} → ${j.out_path}`)),
+          el("div", { class: "job-sub", title: j.out_path }, `${sizeTxt} · ${o.fmt === "jpeg" ? "JPEG" : o.fmt === "dng" ? "16-bit DNG" : o.bit_depth + "-bit TIFF"} → ${j.out_path}`)),
         el("span", { class: "status " + j.status }, j.status)),
     );
     if (j.status === "running" || j.status === "queued") {
