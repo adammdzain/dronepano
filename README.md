@@ -6,6 +6,28 @@ through a web app that runs on your own computer. Works on **macOS** and **Windo
 
 ---
 
+## Download
+
+**Ready-made Mac app (Apple Silicon: M1 or newer, macOS 13+):**
+[**DronePano.zip** from the latest release](https://github.com/adammdzain/dronepano/releases/latest)
+— unzip and drag **DronePano.app** into **Applications**. No Python needed, works offline.
+
+The app is free and not signed with a paid Apple developer certificate, so the first time macOS says it
+*"cannot be opened"* / *"Apple could not verify…"*. To allow it once:
+
+1. Try to open DronePano, click **Done** / **OK** on the warning.
+2. Open **System Settings → Privacy & Security**, scroll down to *"DronePano was blocked…"* and click
+   **Open Anyway**, then confirm.
+
+(Or in Terminal: `xattr -dr com.apple.quarantine /Applications/DronePano.app`.)
+
+**Intel Mac or Windows:** use the source code below (`start.command` / `start.bat`).
+
+To view the panoramas as 360° spheres on a Mac, see the companion
+[360 Viewer](https://github.com/adammdzain/360-viewer).
+
+---
+
 ## Start the app
 
 ### macOS (MacBook)
@@ -154,3 +176,7 @@ locked stitch. Results on the 100_0798 set (4096 px):
 
 Not supported yet: exposure *brackets* (several shots per gimbal position for HDR) — the app detects
 them and refuses rather than producing a broken result.
+
+## License
+
+MIT — see `LICENSE`. The ready-made app bundles open-source libraries listed in `THIRD_PARTY_NOTICES.md`.
